@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public national leaderboard record for a player (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "Player public display name."
+        },
+        "province": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Player selected province in Thailand."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest achieved total score."
+        },
+        "bestSafetyPct": {
+          "type": "number",
+          "description": "Highest achieved city safety percentage."
+        },
+        "highestWave": {
+          "type": "integer",
+          "description": "Highest monsoon wave cleared or reached."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total completed matches."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total victories."
+        },
+        "wallsBuilt": {
+          "type": "integer",
+          "description": "Cumulative floodwalls constructed."
+        },
+        "drainsBuilt": {
+          "type": "integer",
+          "description": "Cumulative drainage canals, pumps, and retention basins constructed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "province",
+        "bestScore",
+        "bestSafetyPct",
+        "highestWave",
+        "gamesPlayed",
+        "wins",
+        "wallsBuilt",
+        "drainsBuilt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerPrivateProfile": {
+      "title": "PlayerPrivateProfile",
+      "description": "Private player profile holding PII isolated from public leaderboard.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "province": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "province",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchHistoryRecord": {
+      "title": "MatchHistoryRecord",
+      "description": "Immutable record of a completed match belonging to a single player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "safetyPct": {
+          "type": "number"
+        },
+        "waveReached": {
+          "type": "integer"
+        },
+        "victory": {
+          "type": "boolean"
+        },
+        "wallsBuilt": {
+          "type": "integer"
+        },
+        "canalsBuilt": {
+          "type": "integer"
+        },
+        "pumpsBuilt": {
+          "type": "integer"
+        },
+        "basinsBuilt": {
+          "type": "integer"
+        },
+        "budgetRemaining": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "score",
+        "safetyPct",
+        "waveReached",
+        "victory",
+        "wallsBuilt",
+        "canalsBuilt",
+        "pumpsBuilt",
+        "basinsBuilt",
+        "budgetRemaining",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public national leaderboard entries keyed by player UID (no PII)."
+    },
+    "/players/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PlayerPrivateProfile" },
+      "description": "Private player profile holding email and account settings (owner only)."
+    },
+    "/players/{userId}/history/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchHistoryRecord" },
+      "description": "Immutable match history records scoped to the owning player."
+    }
+  }
+}

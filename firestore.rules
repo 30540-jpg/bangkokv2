@@ -1,0 +1,238 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation blueprint: Public LeaderboardEntry (no PII)
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'province',
+          'bestScore',
+          'bestSafetyPct',
+          'highestWave',
+          'gamesPlayed',
+          'wins',
+          'wallsBuilt',
+          'drainsBuilt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'province',
+          'bestScore',
+          'bestSafetyPct',
+          'highestWave',
+          'gamesPlayed',
+          'wins',
+          'wallsBuilt',
+          'drainsBuilt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.province is string && data.province.size() >= 1 && data.province.size() <= 40
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 500000
+        && (data.bestSafetyPct is int || data.bestSafetyPct is float) && data.bestSafetyPct >= 0 && data.bestSafetyPct <= 100
+        && data.highestWave is int && data.highestWave >= 1 && data.highestWave <= 10
+        && data.gamesPlayed is int && data.gamesPlayed >= 1 && data.gamesPlayed <= 10000
+        && data.wins is int && data.wins >= 0 && data.wins <= data.gamesPlayed
+        && data.wallsBuilt is int && data.wallsBuilt >= 0 && data.wallsBuilt <= 50000
+        && data.drainsBuilt is int && data.drainsBuilt >= 0 && data.drainsBuilt <= 50000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Private profile (isolated PII)
+    function isValidPrivateProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'province',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'province',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.province is string && data.province.size() >= 1 && data.province.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Match history record (append-only)
+    function isValidMatchHistory(data) {
+      return data.keys().hasAll([
+          'uid',
+          'score',
+          'safetyPct',
+          'waveReached',
+          'victory',
+          'wallsBuilt',
+          'canalsBuilt',
+          'pumpsBuilt',
+          'basinsBuilt',
+          'budgetRemaining',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'score',
+          'safetyPct',
+          'waveReached',
+          'victory',
+          'wallsBuilt',
+          'canalsBuilt',
+          'pumpsBuilt',
+          'basinsBuilt',
+          'budgetRemaining',
+          'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.score is int && data.score >= 0 && data.score <= 500000
+        && (data.safetyPct is int || data.safetyPct is float) && data.safetyPct >= 0 && data.safetyPct <= 100
+        && data.waveReached is int && data.waveReached >= 1 && data.waveReached <= 10
+        && data.victory is bool
+        && data.wallsBuilt is int && data.wallsBuilt >= 0 && data.wallsBuilt <= 500
+        && data.canalsBuilt is int && data.canalsBuilt >= 0 && data.canalsBuilt <= 500
+        && data.pumpsBuilt is int && data.pumpsBuilt >= 0 && data.pumpsBuilt <= 500
+        && data.basinsBuilt is int && data.basinsBuilt >= 0 && data.basinsBuilt <= 500
+        && data.budgetRemaining is int && data.budgetRemaining >= 0 && data.budgetRemaining <= 5000
+        && data.createdAt is timestamp;
+    }
+
+    // Public national leaderboard (zero PII)
+    match /leaderboard/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if resource.data.bestScore >= 0 && request.query.limit <= 50;
+
+      allow create: if isVerified()
+        && isValidId(entryId)
+        && entryId == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(entryId)
+        && entryId == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().gamesPlayed >= existing().gamesPlayed
+        && incoming().wins >= existing().wins
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'province',
+          'bestScore',
+          'bestSafetyPct',
+          'highestWave',
+          'gamesPlayed',
+          'wins',
+          'wallsBuilt',
+          'drainsBuilt',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerified()
+        && isValidId(entryId)
+        && entryId == request.auth.uid;
+    }
+
+    // Private player profile (strict PII isolation)
+    match /players/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && docId == 'profile' && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidId(docId)
+        && docId == 'profile'
+        && isOwner(userId)
+        && isValidPrivateProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidId(docId)
+        && docId == 'profile'
+        && isOwner(userId)
+        && isValidPrivateProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email',
+          'displayName',
+          'province',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerified() && isValidId(userId) && isValidId(docId) && docId == 'profile' && isOwner(userId);
+    }
+
+    // Personal match history (immutable, owner-only)
+    match /players/{userId}/history/{matchId} {
+      allow get: if isValidId(userId) && isValidId(matchId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.uid == request.auth.uid && request.query.limit <= 30;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidId(matchId)
+        && isOwner(userId)
+        && isValidMatchHistory(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified() && isValidId(userId) && isValidId(matchId) && isOwner(userId);
+    }
+  }
+}
